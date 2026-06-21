@@ -5,7 +5,21 @@ import type { NextAuthConfig } from 'next-auth'
 // La config complète (avec providers Credentials/Google et appels DB) est dans auth.ts.
 
 export const authConfig: NextAuthConfig = {
-  session: { strategy: 'jwt' },
+  session: {
+    strategy: 'jwt',
+    maxAge: 8 * 60 * 60, // 8 heures — expire même si le navigateur reste ouvert
+  },
+  cookies: {
+    sessionToken: {
+      options: {
+        httpOnly: true,
+        sameSite: 'lax' as const,
+        path: '/',
+        secure: process.env['NODE_ENV'] === 'production',
+        // Pas de maxAge → cookie de session : supprimé à la fermeture du navigateur
+      },
+    },
+  },
   pages: {
     signIn: '/login',
     error: '/login',
