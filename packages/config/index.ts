@@ -26,11 +26,11 @@ const schema = z.object({
   EMAIL_FROM: z.string().default('StockPro V2 <noreply@stockpro.ma>'),
 
   // Rate limiting (Phase 2+)
-  UPSTASH_REDIS_REST_URL: z.string().url().optional(),
+  UPSTASH_REDIS_REST_URL: z.string().url().or(z.literal('')).optional().transform(v => v || undefined),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
 
   // Observability (Phase 10)
-  NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().url().or(z.literal('')).optional().transform(v => v || undefined),
 
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
