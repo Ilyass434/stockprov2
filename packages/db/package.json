@@ -1,0 +1,28 @@
+{
+  "name": "@stockprov2/db",
+  "version": "1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "pino": "^9.5.0"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0",
+    "tsx": "^4.19.0",
+    "bcryptjs": "^2.4.3",
+    "typescript": "^5.5.0",
+    "@types/node": "^20.0.0",
+    "@types/bcryptjs": "^2.4.6"
+  }
+}

@@ -1,0 +1,44 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build output
+.next
+.turbo
+dist
+out
+
+# Environment (NEVER commit .env)
+.env
+.env.local
+.env.*.local
+
+# DB
+*.db
+*.db-wal
+*.db-shm
+prisma/migrations/*.sql
+
+# Misc
+.DS_Store
+*.pem
+Thumbs.db
+*.log
+npm-debug.log*
+
+# Editor
+.vscode
+.idea
+*.swp
+
+# Electron build
+apps/desktop/dist
+apps/desktop/release
+
+# Coverage
+coverage
+.nyc_output
+
+# Sentry
+.sentryclirc

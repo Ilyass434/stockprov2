@@ -1,0 +1,59 @@
+import { redirect } from 'next/navigation'
+import Link from 'next/link'
+import { Package } from 'lucide-react'
+import { auth } from '@/lib/auth'
+import RegisterForm from './register-form'
+import type { Metadata } from 'next'
+
+export const metadata: Metadata = {
+  title: 'Créer un compte — StockPro V2',
+}
+
+export default async function RegisterPage() {
+  const session = await auth()
+  if (session?.user) redirect('/dashboard')
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+      <div className="w-full max-w-[440px]">
+        {/* Brand */}
+        <div className="flex items-center gap-3 mb-8">
+          <div
+            className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <Package className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <p className="text-base font-semibold text-slate-900 dark:text-slate-50 leading-tight">
+              StockPro
+            </p>
+            <p className="text-xs text-slate-400 font-mono leading-tight">V2 · Gestion de stock</p>
+          </div>
+        </div>
+
+        {/* Card */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-8 shadow-xs">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-50 mb-0.5">
+            Créer un compte
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
+            Démarrez gratuitement — plan FREE, aucune carte requise
+          </p>
+
+          <RegisterForm />
+        </div>
+
+        <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-6">
+          Déjà un compte ?{' '}
+          <Link
+            href="/login"
+            className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 font-medium"
+          >
+            Se connecter
+          </Link>
+        </p>
+      </div>
+    </div>
+  )
+}

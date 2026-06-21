@@ -1,0 +1,14 @@
+{
+  "name": "@stockprov2/ui",
+  "version": "1.0.0",
+  "private": true,
+  "exports": {
+    ".": "./index.ts",
+    "./tailwind.config": "./tailwind.config.ts"
+  },
+  "files": [
+    "components",
+    "index.ts",
+    "tailwind.config.ts"
+  ]
+}

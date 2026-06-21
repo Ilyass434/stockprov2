@@ -1,0 +1,5 @@
+export { prisma } from './client'
+export { createScopedClient } from './scoped'
+export type { ScopedPrismaClient } from './scoped'
+export { PrismaClient } from '@prisma/client'
+export type { Prisma } from '@prisma/client'

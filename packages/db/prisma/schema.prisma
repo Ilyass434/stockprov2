@@ -1,0 +1,459 @@
+// ============================================================================
+// StockPro V2 — Schema Prisma (PostgreSQL — Cloud)
+// SQLite variant pour Desktop est dans apps/desktop/prisma/schema.prisma
+// Règles :
+//   - Argent en centimes MAD (Int)  ex: 9900 = 99,00 DH
+//   - Pas de Float/Decimal (incompatibilité SQLite)
+//   - Enum = String + validation Zod (SQLite pas d'enum natif)
+//   - JSON = String + JSON.parse/stringify (même raison)
+//   - Soft-delete sur Tenant/User/Product/Supplier (deletedAt)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// TENANT — société abonnée (racine de l'isolation multi-tenant)
+// ============================================================================
+
+model Tenant {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  logo      String?
+  // Informations légales marocaines
+  ice       String?   @unique  // Identifiant Commun de l'Entreprise
+  rc        String?            // Registre du Commerce
+  if_code   String?   @map("if") // Identifiant Fiscal
+  cnss      String?
+  address   String?
+  city      String?
+  phone     String?
+  email     String?
+  website   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relations
+  users          User[]
+  stores         Store[]
+  categories     Category[]
+  suppliers      Supplier[]
+  products       Product[]
+  stockMovements StockMovement[]
+  invoices       Invoice[]
+  invoiceSeqs    InvoiceSequence[]
+  alerts         Alert[]
+  auditLogs      AuditLog[]
+  subscription   Subscription?
+
+  @@index([slug])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// SUBSCRIPTION — abonnement actif du tenant
+// ============================================================================
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  tenantId             String    @unique
+  // plan: FREE | PRO | ENTERPRISE | DESKTOP
+  plan                 String    @default("FREE")
+  // status: ACTIVE | PAST_DUE | CANCELED | TRIALING
+  status               String    @default("ACTIVE")
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  stripePriceId        String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([stripeCustomerId])
+  @@index([stripeSubscriptionId])
+}
+
+// ============================================================================
+// USER
+// ============================================================================
+
+model User {
+  id           String    @id @default(cuid())
+  tenantId     String
+  name         String
+  email        String
+  passwordHash String?   // null si authentification Google uniquement
+  googleId     String?   @unique
+  avatar       String?
+  // role: ADMIN | MANAGER | EMPLOYEE | VIEWER
+  role         String    @default("EMPLOYEE")
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockMovements StockMovement[]
+  invoices       Invoice[]
+  auditLogs      AuditLog[]
+  passwordResets PasswordReset[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([email])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// PASSWORD RESET
+// ============================================================================
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ============================================================================
+// STORE — dépôt / magasin
+// ============================================================================
+
+model Store {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  address   String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockLevels  StockLevel[]
+  movements    StockMovement[]
+
+  @@index([tenantId])
+}
+
+// ============================================================================
+// CATEGORY
+// ============================================================================
+
+model Category {
+  id        String    @id @default(cuid())
+  tenantId  String
+  name      String
+  color     String?   // hex ex: #4F46E5
+  icon      String?   // nom icône lucide
+  parentId  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// ============================================================================
+// SUPPLIER
+// ============================================================================
+
+model Supplier {
+  id        String    @id @default(cuid())
+  tenantId  String
+  name      String
+  email     String?
+  phone     String?
+  address   String?
+  city      String?
+  ice       String?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@index([tenantId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// PRODUCT
+// ============================================================================
+
+model Product {
+  id           String    @id @default(cuid())
+  tenantId     String
+  categoryId   String?
+  supplierId   String?
+  name         String
+  sku          String
+  description  String?
+  barcode      String?
+  // unitPrice et purchasePrice en centimes MAD
+  unitPrice    Int       @default(0)
+  purchasePrice Int      @default(0)
+  // tvaRate: "0" | "7" | "10" | "14" | "20"
+  tvaRate      String    @default("20")
+  unit         String    @default("unité")
+  // images stocké en JSON stringifié (tableau d'URLs)
+  images       String?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category     Category?       @relation(fields: [categoryId], references: [id])
+  supplier     Supplier?       @relation(fields: [supplierId], references: [id])
+  stockLevels  StockLevel[]
+  movements    StockMovement[]
+  invoiceLines InvoiceLine[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@index([tenantId, categoryId])
+  @@index([barcode])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// STOCK LEVEL — quantité par produit + dépôt
+// ============================================================================
+
+model StockLevel {
+  id        String   @id @default(cuid())
+  tenantId  String
+  productId String
+  storeId   String
+  quantity  Int      @default(0)
+  minStock  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, storeId])
+  @@index([tenantId])
+  @@index([productId])
+  @@index([storeId])
+}
+
+// ============================================================================
+// STOCK MOVEMENT — entrée, sortie, transfert, ajustement
+// ============================================================================
+
+model StockMovement {
+  id          String   @id @default(cuid())
+  tenantId    String
+  productId   String
+  storeId     String
+  userId      String
+  // type: ENTRY | EXIT | TRANSFER | ADJUSTMENT | LOSS
+  type        String
+  quantity    Int
+  // unitCost en centimes MAD (optionnel — pour valorisation CMUP)
+  unitCost    Int?
+  reference   String?  // numéro de commande, facture, bon de livraison...
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id])
+  store   Store    @relation(fields: [storeId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, productId])
+  @@index([tenantId, createdAt])
+}
+
+// ============================================================================
+// INVOICE SEQUENCE — numérotation par tenant + année (FAC-2025-00001)
+// ============================================================================
+
+model InvoiceSequence {
+  id       String @id @default(cuid())
+  tenantId String
+  year     Int
+  lastSeq  Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, year])
+  @@index([tenantId])
+}
+
+// ============================================================================
+// INVOICE
+// ============================================================================
+
+model Invoice {
+  id          String    @id @default(cuid())
+  tenantId    String
+  userId      String
+  number      String
+  // status: DRAFT | SENT | PAID | PARTIALLY_PAID | OVERDUE | CANCELLED
+  status      String    @default("DRAFT")
+  // type: INVOICE | QUOTE | CREDIT_NOTE
+  type        String    @default("INVOICE")
+  clientName  String
+  clientEmail String?
+  clientPhone String?
+  clientIce   String?
+  clientAddress String?
+  issueDate   DateTime  @default(now())
+  dueDate     DateTime?
+  paidAt      DateTime?
+  notes       String?
+  // Tous les montants en centimes MAD
+  subtotal    Int       @default(0)
+  tvaAmount   Int       @default(0)
+  total       Int       @default(0)
+  paidAmount  Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id])
+  lines  InvoiceLine[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, issueDate])
+}
+
+// ============================================================================
+// INVOICE LINE
+// ============================================================================
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  tenantId    String
+  invoiceId   String
+  productId   String?
+  description String
+  quantity    Int
+  // unitPrice, tvaAmount, total en centimes MAD
+  unitPrice   Int
+  tvaRate     String  @default("20")
+  tvaAmount   Int
+  total       Int
+  sortOrder   Int     @default(0)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([invoiceId])
+  @@index([tenantId])
+}
+
+// ============================================================================
+// ALERT — stock bas, rupture, etc.
+// ============================================================================
+
+model Alert {
+  id         String    @id @default(cuid())
+  tenantId   String
+  productId  String?
+  // type: LOW_STOCK | OUT_OF_STOCK | EXPIRY | SYSTEM
+  type       String
+  message    String
+  isRead     Boolean   @default(false)
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, isRead])
+}
+
+// ============================================================================
+// AUDIT LOG — traçabilité immuable (jamais de delete)
+// ============================================================================
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  userId     String?
+  // action: CREATE | UPDATE | DELETE | LOGIN | LOGOUT | EXPORT | etc.
+  action     String
+  resource   String
+  resourceId String?
+  // metadata: JSON stringifié des changements (before/after)
+  metadata   String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId])
+  @@index([tenantId, resource])
+  @@index([tenantId, createdAt])
+}
+
+// ============================================================================
+// PROCESSED STRIPE EVENTS — idempotence webhooks
+// ============================================================================
+
+model ProcessedStripeEvent {
+  id          String   @id  // = stripe event id
+  processedAt DateTime @default(now())
+
+  @@index([processedAt])
+}
+
+// ============================================================================
+// DESKTOP LICENSE (Desktop uniquement — présent aussi dans schema Cloud
+// pour le portail web de gestion de licences)
+// ============================================================================
+
+model License {
+  id              String    @id @default(cuid())
+  licenseKey      String    @unique
+  // status: ACTIVE | REVOKED | EXPIRED
+  status          String    @default("ACTIVE")
+  maxActivations  Int       @default(1)
+  activationCount Int       @default(0)
+  // hardwareFingerprints: JSON stringifié des empreintes machines autorisées
+  hardwareFingerprints String @default("[]")
+  purchaseEmail   String
+  purchaseDate    DateTime  @default(now())
+  expiresAt       DateTime?
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([licenseKey])
+  @@index([purchaseEmail])
+}
