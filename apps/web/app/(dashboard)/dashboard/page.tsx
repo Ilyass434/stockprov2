@@ -224,7 +224,7 @@ export default function DashboardPage() {
           title="Derniers mouvements"
           actions={
             <Button variant="ghost" size="sm" className="text-indigo-600 dark:text-indigo-400">
-              Voir l'historique →
+              Voir l&apos;historique →
             </Button>
           }
         />

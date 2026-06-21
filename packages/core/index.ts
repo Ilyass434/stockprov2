@@ -151,3 +151,25 @@ export type ProductInput = z.infer<typeof productSchema>
 
 // Shared UUID/CUID validator
 export const idSchema = z.string().cuid()
+
+// Category
+export const categorySchema = z.object({
+  name: z.string().min(1, 'Nom requis').max(100, 'Maximum 100 caractères'),
+})
+export type CategoryInput = z.infer<typeof categorySchema>
+
+// Supplier
+export const supplierSchema = z.object({
+  name: z.string().min(1, 'Nom requis').max(200),
+  email: z.string().email('Email invalide').optional().or(z.literal('')),
+  phone: z.string().max(20).optional(),
+  address: z.string().max(500).optional(),
+  city: z.string().max(100).optional(),
+  ice: z
+    .string()
+    .regex(/^\d{15}$/, 'ICE : 15 chiffres exactement')
+    .optional()
+    .or(z.literal('')),
+  notes: z.string().max(2000).optional(),
+})
+export type SupplierInput = z.infer<typeof supplierSchema>

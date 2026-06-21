@@ -2,6 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useSession, signOut } from 'next-auth/react'
+import { useState, useRef, useEffect } from 'react'
 import {
   LayoutDashboard,
   Package,
@@ -14,6 +16,8 @@ import {
   Settings,
   Bell,
   ChevronDown,
+  LogOut,
+  User,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -85,6 +89,110 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   )
 }
 
+function getInitials(name?: string | null): string {
+  if (!name) return '?'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
+  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase()
+}
+
+function UserMenu() {
+  const { data: session } = useSession()
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [open])
+
+  const name = session?.user?.name ?? 'Utilisateur'
+  const email = session?.user?.email ?? ''
+  const role = (session?.user as { role?: string })?.role ?? 'ADMIN'
+
+  const roleLabels: Record<string, string> = {
+    ADMIN: 'Administrateur',
+    MANAGER: 'Manager',
+    EMPLOYEE: 'Employé',
+    VIEWER: 'Lecteur',
+  }
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-slate-800 transition-colors duration-150 text-left"
+        aria-label="Menu utilisateur"
+        aria-expanded={open}
+      >
+        <div
+          className="w-7 h-7 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0 text-[11px] font-semibold text-white"
+          aria-hidden="true"
+        >
+          {getInitials(name)}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-medium text-slate-200 leading-tight truncate">{name}</p>
+          <p className="text-[10px] text-slate-500 leading-tight">{roleLabels[role] ?? role}</p>
+        </div>
+        <ChevronDown
+          className={cn(
+            'w-3.5 h-3.5 text-slate-500 flex-shrink-0 transition-transform duration-150',
+            open && 'rotate-180',
+          )}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div
+          className={cn(
+            'absolute bottom-full left-0 right-0 mb-1',
+            'bg-slate-800 border border-slate-700 rounded-lg shadow-lg',
+            'py-1 z-50',
+          )}
+          role="menu"
+        >
+          {/* User info */}
+          <div className="px-3 py-2 border-b border-slate-700 mb-1">
+            <p className="text-xs font-medium text-slate-200 truncate">{name}</p>
+            <p className="text-[10px] text-slate-500 truncate">{email}</p>
+          </div>
+
+          <Link
+            href="/parametres"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2.5 px-3 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+            role="menuitem"
+          >
+            <User className="w-3.5 h-3.5" aria-hidden="true" />
+            Mon profil
+          </Link>
+
+          <div className="border-t border-slate-700 mt-1 pt-1">
+            <button
+              type="button"
+              onClick={() => signOut({ callbackUrl: '/login' })}
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-950/30 transition-colors"
+              role="menuitem"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              Déconnexion
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Sidebar() {
   const pathname = usePathname()
 
@@ -118,10 +226,7 @@ export function Sidebar() {
         {navSections.map((section, si) => (
           <div
             key={si}
-            className={cn(
-              'mb-1',
-              si > 0 && 'border-t border-slate-800 pt-3 mt-3',
-            )}
+            className={cn('mb-1', si > 0 && 'border-t border-slate-800 pt-3 mt-3')}
           >
             {section.label && (
               <p className="px-3 mb-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-wider select-none">
@@ -155,26 +260,7 @@ export function Sidebar() {
           <span>Paramètres</span>
         </Link>
 
-        {/* User area */}
-        <button
-          type="button"
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-slate-800 transition-colors duration-150 text-left"
-          aria-label="Menu utilisateur"
-        >
-          <div
-            className="w-7 h-7 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0 text-[11px] font-semibold text-white"
-            aria-hidden="true"
-          >
-            AB
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-slate-200 leading-tight truncate">
-              Ahmed Benali
-            </p>
-            <p className="text-[10px] text-slate-500 leading-tight">Administrateur</p>
-          </div>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" aria-hidden="true" />
-        </button>
+        <UserMenu />
       </div>
     </aside>
   )
